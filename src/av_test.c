@@ -229,6 +229,7 @@ int av_test_open(vid_t *vid, char *test_screen)
 			.active_left = conf->active_left,
 			.active_width = conf->active_width,
 			.logo = logo.data ? &logo : NULL,
+			.pal = conf->type != VID_MAC && conf->colour_mode == VID_PAL,
 		};
 		
 		c = testcard_render(test_screen, &g, t->video);
@@ -328,4 +329,3 @@ int av_test_open(vid_t *vid, char *test_screen)
 	
 	return(AV_OK);
 }
-

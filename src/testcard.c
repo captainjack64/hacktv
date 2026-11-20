@@ -42,6 +42,7 @@ typedef struct {
 	double rscale;  /* Card rows per output line */
 	float *Y, *U, *V;
 	const testcard_image_t *logo;
+	int pal;
 
 	/* Circle clip */
 	double c_ct;    /* Centre in µs */
@@ -168,6 +169,9 @@ static void _rect(tc_t *tc, double t0, double t1, double r0, double r1, yuv_t c,
 /* Line-alternating colour difference (PAL switch test) */
 static void _alt(tc_t *tc, double t0, double t1, double r0, double r1, double y, double u, double v, int clip)
 {
+	/* Outside PAL, draw what a PAL delay-line decoder shows */
+	if(!tc->pal) u = v = 0;
+	
 	_rect2(tc, t0, t1, r0, r1, _yuv(y, -u, -v), _yuv(y, u, v), clip);
 }
 
@@ -1116,6 +1120,7 @@ int testcard_render_yuv(const char *name, const testcard_geometry_t *g, float *Y
 	tc.sw = g->width * TC_SS;
 	tc.rscale = TC_REF_LINES / g->height;
 	tc.logo = g->logo;
+	tc.pal = g->pal;
 
 	tc.t = malloc(sizeof(double) * tc.sw);
 	tc.Y = malloc(sizeof(float) * tc.sw * tc.h);

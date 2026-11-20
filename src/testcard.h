@@ -35,6 +35,7 @@ typedef struct {
 	double active_left;     /* Nominal start of active video, in seconds */
 	double active_width;    /* Nominal active line width, in seconds */
 	const testcard_image_t *logo; /* HACK TV logo, or NULL */
+	int pal;                /* 1 to draw the PAL line-alternating tests */
 } testcard_geometry_t;
 
 /* Returns 1 if name is a known generated test card */
