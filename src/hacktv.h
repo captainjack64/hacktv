@@ -68,6 +68,7 @@ typedef struct {
 	uint32_t cablecrypt_serial;
 	int luxcrypt;
 	char *eurocrypt;
+	char *eurocypher;
 	int acp;
 	int vits;
 	int vitc;

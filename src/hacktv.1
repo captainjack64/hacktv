@@ -116,6 +116,16 @@ Enable D/D2\-MAC double cut video scrambling.
 \fB\-\-eurocrypt\fR <mode>
 Enable Eurocrypt conditional access for D/D2\-MAC.
 .TP
+\fB\-\-eurocypher\fR <mode>
+Enable BSB Eurocypher conditional access for D\-MAC. The mode is \fBfree\fR or
+\fBconditional\fR. In \fBfree\fR mode the control word is derived from four
+seed bytes carried in each ECM together with the broadcast frame counter, so
+there is no key to choose. The first seed is picked at random and each 256 frame
+control word interval is seeded from the one before it, as the receiver expects.
+\fBconditional\fR mode is not supported yet. Defaults to single cut
+scrambling if neither \fB\-\-single\-cut\fR nor \fB\-\-double\-cut\fR is given.
+Cannot be combined with \fB\-\-eurocrypt\fR.
+.TP
 \fB\-\-scramble\-audio\fR
 Scramble audio data when using D/D2\-MAC modes.
 .TP

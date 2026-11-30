@@ -113,6 +113,7 @@ static void print_usage(void)
 		"      --single-cut               Enable D/D2-MAC single cut video scrambling.\n"
 		"      --double-cut               Enable D/D2-MAC double cut video scrambling.\n"
 		"      --eurocrypt <mode>         Enable Eurocrypt conditional access for D/D2-MAC.\n"
+		"      --eurocypher <mode>        Enable BSB Eurocypher conditional access for D-MAC.\n"
 		"      --ec-mat-rating <rating>   Enable Eurocrypt maturity rating.\n"
 		"      --ec-ppv <pnum,cost>       Enable Eurocrypt PPV.\n"
 		"      --scramble-audio           Scramble audio data when using D/D2-MAC modes.\n"
@@ -455,6 +456,7 @@ enum {
 	_OPT_CABLECRYPT_EMM,
 	_OPT_LUXCRYPT,
 	_OPT_EUROCRYPT,
+	_OPT_EUROCYPHER,
 	_OPT_ACP,
 	_OPT_VITS,
 	_OPT_VITC,
@@ -551,6 +553,7 @@ int main(int argc, char *argv[])
 		{ "single-cut",     no_argument,       0, _OPT_SINGLE_CUT },
 		{ "double-cut",     no_argument,       0, _OPT_DOUBLE_CUT },
 		{ "eurocrypt",      required_argument, 0, _OPT_EUROCRYPT },
+		{ "eurocypher",     required_argument, 0, _OPT_EUROCYPHER },
 		{ "scramble-audio", no_argument,       0, _OPT_SCRAMBLE_AUDIO },
 		{ "syster",         required_argument, 0, _OPT_SYSTER },
 		{ "key-table-1",    no_argument,       0, _OPT_SYSTER_KT1 },
@@ -580,6 +583,7 @@ int main(int argc, char *argv[])
 		{ "single-cut",     no_argument,       0, _OPT_SINGLE_CUT },
 		{ "double-cut",     no_argument,       0, _OPT_DOUBLE_CUT },
 		{ "eurocrypt",      required_argument, 0, _OPT_EUROCRYPT },
+		{ "eurocypher",     required_argument, 0, _OPT_EUROCYPHER },
 		{ "ec-mat-rating",  required_argument, 0, _OPT_EC_MAT_RATING },
 		{ "ec-ppv",         optional_argument, 0, _OPT_EC_PPV },
 		{ "scramble-audio", no_argument,       0, _OPT_SCRAMBLE_AUDIO },
@@ -667,6 +671,7 @@ int main(int argc, char *argv[])
 	s.showserial = 0;
 	s.findkey = 0;
 	s.eurocrypt = NULL;
+	s.eurocypher = NULL;
 	s.syster = NULL;
 	s.d11 = NULL;
 	s.systercnr = NULL;
@@ -1069,6 +1074,10 @@ int main(int argc, char *argv[])
 		
 		case _OPT_DOUBLE_CUT: /* --double-cut */
 			s.scramble_video = 2;
+			break;
+		
+		case _OPT_EUROCYPHER: /* --eurocypher */
+			s.eurocypher = optarg;
 			break;
 		
 		case _OPT_EUROCRYPT: /* --eurocrypt */
@@ -1662,6 +1671,29 @@ int main(int argc, char *argv[])
 		}
 		
 		vid_conf.eurocrypt = s.eurocrypt;
+	}
+	
+	if(s.eurocypher)
+	{
+		if(vid_conf.type != VID_MAC)
+		{
+			fprintf(stderr, "Eurocypher is only compatible with D/D2-MAC modes.\n");
+			return(-1);
+		}
+		
+		if(s.eurocrypt)
+		{
+			fprintf(stderr, "Using multiple scrambling modes is not supported.\n");
+			return(-1);
+		}
+		
+		if(vid_conf.scramble_video == 0)
+		{
+			/* Default to single-cut scrambling if none was specified */
+			vid_conf.scramble_video = 1;
+		}
+		
+		vid_conf.eurocypher = s.eurocypher;
 	}
 	
 	if(s.acp)

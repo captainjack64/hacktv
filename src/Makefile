@@ -17,6 +17,7 @@ OBJS    := acp.o \
            cablecrypt.o \
            luxcrypt.o \
            eurocrypt.o \
+           eurocypher.o \
            fifo.o \
            fir.o \
            font.o \

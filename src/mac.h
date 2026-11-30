@@ -86,6 +86,7 @@
 #define MAC_PRBS_SR5_MASK (((uint32_t) 1 << 61) - 1)
 
 #include "eurocrypt.h"
+#include "eurocypher.h"
 
 typedef struct {
 	uint8_t pkt[MAC_PAYLOAD_BYTES];
@@ -223,6 +224,10 @@ typedef struct {
 	int eurocrypt;
 	eurocrypt_t ec;
 	int ec_mat_rating;
+	
+	/* BSB Eurocypher state */
+	int eurocypher;
+	eurocypher_t ei;
 	
 } mac_t;
 

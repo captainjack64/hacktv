@@ -1054,6 +1054,20 @@ int mac_init(vid_t *s)
 		(r64_t) { s->active_width, s->conf.active_lines }
 	);
 	
+	/* Initialise BSB Eurocypher, if required */
+	if(s->conf.eurocypher)
+	{
+		mac->vsam = MAC_VSAM_CONTROLLED_ACCESS;
+		mac->eurocypher = 1;
+		
+		i = eurocypher_init(s, s->conf.eurocypher);
+		
+		if(i != VID_OK)
+		{
+			return(i);
+		}
+	}
+	
 	/* Initialise Eurocrypt, if required */
 	if(s->conf.eurocrypt)
 	{
@@ -1835,6 +1849,11 @@ int mac_next_line(vid_t *s, void *arg, int nlines, vid_line_t **lines)
 	if(l->line == 1 && s->mac.eurocrypt)
 	{
 		eurocrypt_next_frame(s, l->frame);
+	}
+	
+	if(l->line == 1 && s->mac.eurocypher)
+	{
+		eurocypher_next_frame(s, l->frame);
 	}
 	
 	if(l->line == 1)
