@@ -24,6 +24,9 @@
 /* MAC packet address the ECMs are sent on */
 #define EUROCYPHER_ECM_ADDR 640
 
+/* MAC packet address the EMMs are sent on */
+#define EUROCYPHER_EMM_ADDR 1
+
 /* Frames between ECM repeats, about half a second */
 #define EUROCYPHER_ECM_INTERVAL 12
 

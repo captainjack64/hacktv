@@ -479,6 +479,148 @@ static void _send_ecm(vid_t *s)
 	mac_write_packet(s, 0, EUROCYPHER_ECM_ADDR, 0, pkt, 0);
 }
 
+static void _add_crc(uint8_t *msg, int len)
+{
+	uint16_t crc = _crc16(msg, len);
+	
+	msg[len + 0] = (crc >> 0) & 0xFF;
+	msg[len + 1] = (crc >> 8) & 0xFF;
+}
+
+/* -=- Now and next programme -=- */
+
+#define PT_BROADCAST 0x3F
+#define PT_CATEGORY  0xC7
+
+#define PACKET_DATA 45
+#define CATEGORY 0xEC
+#define MSG_PROGRAMME_NAME 0x04
+#define MSG_LOCALE 0xFC
+#define NAME_FLAGS 0x1F
+#define NAME_ATTRIBUTE 0x81
+#define INFO_LENGTH 44
+#define INFO_END_FLAGS ECM_FLAGS
+#define INFO_MODE 0x03
+#define RATING 1
+#define LOCALE_FLAGS 0x25
+#define PROGRAMME_INTERVALS 703
+#define NOW_NEXT_PERIOD (4 * EUROCYPHER_ECM_INTERVAL)
+#define LOCALE_PERIOD 128
+
+static const char *_programme_name = "  BSB Programming\x94 \x94 ";
+
+static const char *_rating_names =
+	"U   " "PG  " "PG12" "15  " "18  " "    " "    ";
+
+static const char *_currency = "#  ";
+
+static void _finish_packet(uint8_t pkt[MAC_PAYLOAD_BYTES], uint8_t *msg)
+{
+	_add_crc(msg, msg[0] - 2);
+	mac_golay_encode(pkt + 1, 30);
+}
+
+static void _programme_name_packet(uint8_t pkt[MAC_PAYLOAD_BYTES], int programme, const char *name)
+{
+	uint8_t *msg = &pkt[1];
+	size_t len = strlen(name);
+	
+	if(len > PACKET_DATA - 10)
+	{
+		len = PACKET_DATA - 10;
+	}
+	
+	memset(pkt, 0, MAC_PAYLOAD_BYTES);
+	
+	pkt[0] = PT_BROADCAST;
+	msg[0] = 8 + len + 2;                                /* Length, including this byte and the CRC */
+	msg[1] = MSG_PROGRAMME_NAME | (programme & 3);       /* Message type and programme number */
+	msg[2] = 0xFF;
+	msg[6] = NAME_FLAGS;
+	msg[7] = NAME_ATTRIBUTE;
+	memcpy(&msg[8], name, len);
+	
+	_finish_packet(pkt, msg);
+}
+
+static void _programme_info_packet(uint8_t pkt[MAC_PAYLOAD_BYTES], int programme, uint32_t end, uint32_t cafcnt)
+{
+	uint8_t *msg = &pkt[2];
+	uint32_t window = PROGRAMME_INTERVALS;
+	
+	memset(pkt, 0, MAC_PAYLOAD_BYTES);
+	
+	pkt[0] = PT_CATEGORY;
+	pkt[1] = CATEGORY;
+	msg[0] = INFO_LENGTH;                                /* Length, including this byte and the CRC */
+	msg[1] = programme & 3;                              /* Programme number */
+	msg[3] = (window >>  0) & 0xFF;                      /* Programme length in intervals */
+	msg[4] = (window >>  8) & 0xFF;
+	msg[5] = (window >> 16) & 0x0F;
+	msg[6] = (end >>  0) & 0xFF;                         /* Interval the programme ends in */
+	msg[7] = (end >>  8) & 0xFF;
+	msg[8] = ((end >> 16) & 0x0F) | ((cafcnt & 1) << 4) | INFO_END_FLAGS;
+	msg[28] = INFO_MODE;
+	msg[29] = RATING << 4;
+	
+	_finish_packet(pkt, msg);
+}
+
+static void _locale_packet(uint8_t pkt[MAC_PAYLOAD_BYTES])
+{
+	uint8_t *msg = &pkt[1];
+	
+	memset(pkt, 0, MAC_PAYLOAD_BYTES);
+	
+	pkt[0] = PT_BROADCAST;
+	msg[0] = 44;                                         /* Length, including this byte and the CRC */
+	msg[1] = MSG_LOCALE;                                 /* Message type */
+	memset(&msg[2], 0xFF, 8);                            /* Location bitmap */
+	msg[10] = LOCALE_FLAGS;
+	memcpy(&msg[11], _currency, 3);
+	memcpy(&msg[14], _rating_names, 28);
+	
+	_finish_packet(pkt, msg);
+}
+
+static void _send_now_next(vid_t *s, int frame)
+{
+	uint8_t pkt[MAC_PAYLOAD_BYTES];
+	uint8_t fcnt = frame & 0xFF;
+	uint32_t cafcnt = ((uint32_t) frame >> 8) & 0xFFFFF;
+	uint32_t programme = (cafcnt + 1) / PROGRAMME_INTERVALS;
+	uint32_t end;
+	int info;
+	
+	if(fcnt % LOCALE_PERIOD == 64)
+	{
+		_locale_packet(pkt);
+		mac_write_packet(s, 0, EUROCYPHER_EMM_ADDR, 0, pkt, 0);
+	}
+	
+	/* The programme info must go out in the frame before an ECM */
+	switch(fcnt % NOW_NEXT_PERIOD)
+	{
+	case 1 * EUROCYPHER_ECM_INTERVAL - 2: info = 0; break;
+	case 1 * EUROCYPHER_ECM_INTERVAL - 0: info = 1; break;
+	case 3 * EUROCYPHER_ECM_INTERVAL - 2: info = 0; programme++; break;
+	case 3 * EUROCYPHER_ECM_INTERVAL - 0: info = 1; programme++; break;
+	default: return;
+	}
+	
+	if(info)
+	{
+		end = ((programme + 1) * PROGRAMME_INTERVALS - 1) & 0xFFFFF;
+		_programme_info_packet(pkt, programme, end, cafcnt);
+	}
+	else
+	{
+		_programme_name_packet(pkt, programme, _programme_name);
+	}
+	
+	mac_write_packet(s, 0, EUROCYPHER_ECM_ADDR, 0, pkt, 0);
+}
+
 static void _show_ecm(eurocypher_t *e)
 {
 	int i;
@@ -585,5 +727,7 @@ void eurocypher_next_frame(vid_t *s, int frame)
 	{
 		_send_ecm(s);
 	}
+	
+	_send_now_next(s, frame);
 }
 
