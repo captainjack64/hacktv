@@ -171,60 +171,60 @@ static uint32_t _shuffle_seed(uint64_t cw, uint8_t fcnt)
 	return(window ^ e ^ VCS_SEED_CONST);
 }
 
-/* Bit n of a block word */
+/* Bit n of a word */
 static inline int _wb(uint32_t w, int n)
 {
 	return((w >> n) & 1);
 }
 
+/* Exchange bits a and b of x */
+static inline int _swap_bits(int x, int a, int b)
+{
+	if(((x >> a) ^ (x >> b)) & 1) x ^= (1 << a) | (1 << b);
+	return(x);
+}
+
 static void _shuffle_block(uint32_t w, uint8_t q[47])
 {
 	/* Counter step (always odd) and adder constant */
-	int d  = 1 | _wb(w, 0) << 1 | _wb(w, 7) << 2 | (_wb(w, 17) ^ 1) << 3 | _wb(w, 12) << 4 | _wb(w, 3) << 5;
-	int k  = _wb(w, 10) | _wb(w, 19) << 1 | _wb(w, 5) << 2 | _wb(w, 14) << 3;
-	
-	/* Mixing stage controls. x3 = c5 ^ (m3 & c1) ^ v3 */
-	int b2 = _wb(w, 2), b6 = _wb(w, 6), b8 = _wb(w, 8), b13 = _wb(w, 13);
-	int m3 = _wb(w, 4) ^ b6;
-	int v3 = _wb(w, 15) ^ (_wb(w, 4) & b6);
-	
-	/* Output stage: bit swaps (b9: 2/3, b18: 4/5) as bit positions,
-	 * then the XORs (b1, b11, b16) as one mask */
-	int s2 = _wb(w, 9) ? 3 : 2, s3 = _wb(w, 9) ? 2 : 3;
-	int s4 = _wb(w, 18) ? 5 : 4, s5 = _wb(w, 18) ? 4 : 5;
-	int xm = _wb(w, 1) << 1 | _wb(w, 11) << s3 | _wb(w, 16) << s2;
+	int step = 1 | _wb(w, 0) << 1 | _wb(w, 7) << 2 | !_wb(w, 17) << 3 | _wb(w, 12) << 4 | _wb(w, 3) << 5;
+	int add  = _wb(w, 10) | _wb(w, 19) << 1 | _wb(w, 5) << 2 | _wb(w, 14) << 3;
 	int c = 0, i = 0;
 	
-	/* d is odd, so the counter visits all 64 addresses and
+	/* The step is odd, so the counter visits all 64 addresses and
 	 * exactly 47 of them are below 47 */
 	while(i < 47)
 	{
-		int c0, c1, c2, c3, c4, c5, l4, n, x;
+		int c0, c1, c2, c3, c4, c5, n, x;
 		
-		c  = (c + d) & 63;
-		c0 = c & 1;
-		c1 = (c >> 1) & 1;
-		c2 = (c >> 2) & 1;
-		c3 = (c >> 3) & 1;
-		c4 = (c >> 4) & 1;
-		c5 = c >> 5;
-		l4 = c4 ^ (b8 & c0);
+		c  = (c + step) & 63;
+		c0 = _wb(c, 0);
+		c1 = _wb(c, 1);
+		c2 = _wb(c, 2);
+		c3 = _wb(c, 3);
+		c4 = _wb(c, 4);
+		c5 = _wb(c, 5);
 		
-		/* 4-bit adder on x3, x1, x4, x0 (LSB..MSB) */
-		n  = (c5 ^ (m3 & c1) ^ v3)
-		   | (c1 ^ b6) << 1
-		   | (b2 ? c2 : c3) << 2
-		   | (b2 ? c3 : c2) << 3;
-		n  = (n + k) & 15;
+		/* Four counter bits are mixed and go through a 4-bit adder */
+		n  = c5 ^ _wb(w, 15) ^ ((_wb(w, 4) + _wb(w, 6) + c1) >> 1);
+		n |= (c1 ^ _wb(w, 6)) << 1;
+		n |= c3 << 2;
+		n |= c2 << 3;
+		if(_wb(w, 2)) n = _swap_bits(n, 2, 3);
+		n  = (n + add) & 15;
 		
-		/* Place each bit at its output position */
-		x  = (n & 1) << s3
-		   | ((n >> 1) & 1) << 1
-		   | ((n >> 2) & 1) << s4
-		   | (n >> 3)
-		   | (b13 ? l4 : c0) << s2
-		   | (b13 ? c0 : l4) << s5;
-		x ^= xm;
+		/* Output: the adder result and the other two counter bits */
+		x  = _wb(n, 3);
+		x |= _wb(n, 1) << 1;
+		x |= c0 << 2;
+		x |= _wb(n, 0) << 3;
+		x |= _wb(n, 2) << 4;
+		x |= (c4 ^ (_wb(w, 8) & c0)) << 5;
+		
+		if(_wb(w, 13)) x = _swap_bits(x, 2, 5);
+		x ^= _wb(w, 1) << 1 | _wb(w, 16) << 2 | _wb(w, 11) << 3;
+		if(_wb(w, 9))  x = _swap_bits(x, 2, 3);
+		if(_wb(w, 18)) x = _swap_bits(x, 4, 5);
 		
 		/* Addresses 47-63 are skipped */
 		if(x < 47) q[i++] = x;
@@ -539,19 +539,9 @@ int vcs_render_line(vid_t *s, void *arg, int nlines, vid_line_t **lines)
 		block = x / 47;
 		bline = x % 47;
 		
-		if(bline == 0)
-		{
-			int i;
-			
-			for(i = 0; i < 47; i++)
-			{
-				v->block[i] = v->shuffle[block][i];
-			}
-		}
-		
 		/* Calculate target block/line */
+		bline = v->shuffle[block][bline];
 		block = (block + 1) % 12;
-		bline = v->block[bline];
 		
 		/* Calculate position in delay buffer */
 		j = (_block_start[block] + bline) - l->line;

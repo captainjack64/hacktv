@@ -69,8 +69,6 @@ typedef struct {
 	uint8_t message[32];
 	uint8_t vbi[VCS_VBI_BYTES_PER_LINE * VCS_VBI_LINES_PER_FRAME];
 	
-	int block[47];
-	
 	/* Line shuffle */
 	uint64_t cw;                /* CW used by the scrambler for this block */
 	uint64_t next_cw;           /* CW sent in this block's F9 messages */
