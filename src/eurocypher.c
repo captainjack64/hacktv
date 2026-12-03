@@ -497,17 +497,17 @@ static void _add_crc(uint8_t *msg, int len)
 #define MSG_PROGRAMME_NAME 0x04
 #define MSG_LOCALE 0xFC
 #define NAME_FLAGS 0x1F
-#define NAME_ATTRIBUTE 0x81
+#define NAME_ATTRIBUTE 0b10110000
 #define INFO_LENGTH 44
 #define INFO_END_FLAGS ECM_FLAGS
-#define INFO_MODE 0x03
+#define INFO_MODE 0x01
 #define RATING 1
 #define LOCALE_FLAGS 0x25
 #define PROGRAMME_INTERVALS 703
 #define NOW_NEXT_PERIOD (4 * EUROCYPHER_ECM_INTERVAL)
 #define LOCALE_PERIOD 128
 
-static const char *_programme_name = "  BSB Programming\x94 \x94 ";
+static const char *_programme_name = "     BSB PROGRAMMING\x90     by hacktv\x94 \x94 ";
 
 static const char *_rating_names =
 	"U   " "PG  " "PG12" "15  " "18  " "    " "    ";
