@@ -1810,19 +1810,48 @@ static int _vbi_teletext(vid_t *s, uint8_t *data, int frame, int line)
 	return(0);
 }
 
-static void _rotate(vid_t *s, int16_t *output, int x1, int x2, int xc)
+/* Blend the samples between xa and xb from level a to level b (ETS 300 250 part 2, tables 1 and 2, method B) */
+static void _crossfade(int16_t *output, int xa, int xb, int a, int b)
 {
-	int x;
+	static const int weight[5] = { 0, 1, 4, 7, 8 };
+	int x, n, w;
+	int d = xb - xa;
 	
-	xc = s->mac.video_scale[xc - MAC_OVERLAP];
-	
-	for(x = s->mac.video_scale[x1 - MAC_OVERLAP]; x <= s->mac.video_scale[x2 + MAC_OVERLAP]; x++)
+	for(x = xa + 1; x < xb; x++)
 	{
-		output[x * 2 + 1] = output[xc++ * 2];
-		if(xc > s->mac.video_scale[x2]) xc = s->mac.video_scale[x1];
+		n = (x - xa) * 4;
+		w = weight[n / d] * (d - n % d) + weight[n / d + 1] * (n % d);
+		
+		output[x * 2] = (a * (8 * d - w) + b * w) / (8 * d);
+	}
+}
+
+static void _rotate(vid_t *s, int16_t *output, int x1, int x2, int xc, int first, int last)
+{
+	const int *vs = s->mac.video_scale;
+	int x, xf, i;
+	
+	x = vs[x1 - MAC_OVERLAP];
+	
+	/* Position of the first active sample following the join */
+	xf = x + vs[x2] - vs[xc - MAC_OVERLAP] + 1 + vs[first] - vs[x1];
+	
+	/* Cut point to the last active sample */
+	for(i = vs[xc - MAC_OVERLAP]; i <= vs[last]; i++, x++)
+	{
+		output[x * 2 + 1] = output[i * 2];
 	}
 	
-	for(x = s->mac.video_scale[x1 - MAC_OVERLAP]; x <= s->mac.video_scale[x2 + MAC_OVERLAP]; x++)
+	/* Cross-fade the join */
+	_crossfade(output + 1, x - 1, xf, output[vs[last] * 2], output[vs[first] * 2]);
+	
+	/* First active sample to the cut point */
+	for(x = xf, i = vs[first]; x <= vs[x2 + MAC_OVERLAP]; i++, x++)
+	{
+		output[x * 2 + 1] = output[i * 2];
+	}
+	
+	for(x = vs[x1 - MAC_OVERLAP]; x <= vs[x2 + MAC_OVERLAP]; x++)
 	{
 		output[x * 2] = output[x * 2 + 1];
 	}
@@ -2075,17 +2104,29 @@ int mac_next_line(vid_t *s, void *arg, int nlines, vid_line_t **lines)
 		
 		if(y >= 0)
 		{
+			const int *vs = s->mac.video_scale;
+			
 			if((s->mac.vsam & 2) == 0)
 			{
 				/* Double Cut rotation */
-				_rotate(s, l->output, 229,  580, 282 + ((prbs & 0xFF00) >> 8)); /* Colour-diff */
-				_rotate(s, l->output, 586, 1285, 682 + ((prbs & 0x00FF) << 1)); /* Luminance */
+				_rotate(s, l->output, 229,  580, 282 + ((prbs & 0xFF00) >> 8), 235,  583); /* Colour-diff */
+				_rotate(s, l->output, 586, 1285, 682 + ((prbs & 0x00FF) << 1), 589, 1285); /* Luminance */
+				
+				/* Colour-diff to luminance and trailing edge transitions */
+				_crossfade(l->output, vs[581], vs[585], l->output[vs[581] * 2], l->output[vs[585] * 2]);
+				_crossfade(l->output, vs[1286], vs[1290], l->output[vs[1286] * 2], s->blanking_level);
 			}
 			else
 			{
 				/* Single Cut rotation */
-				_rotate(s, l->output, 230, 1285, 282 + ((prbs & 0xFF00) >> 8));
+				_rotate(s, l->output, 230, 1285, 282 + ((prbs & 0xFF00) >> 8), 234, 1286);
+				
+				/* Trailing edge transition */
+				_crossfade(l->output, vs[1287], vs[1291], l->output[vs[1287] * 2], s->blanking_level);
 			}
+			
+			/* Leading edge transition */
+			_crossfade(l->output, vs[224], vs[228], s->blanking_level, l->output[vs[228] * 2]);
 		}
 	}
 	

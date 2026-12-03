@@ -1689,8 +1689,8 @@ int main(int argc, char *argv[])
 		
 		if(vid_conf.scramble_video == 0)
 		{
-			/* Default to single-cut scrambling if none was specified */
-			vid_conf.scramble_video = 1;
+			/* Default to double-cut scrambling if none was specified */
+			vid_conf.scramble_video = 2;
 		}
 		
 		vid_conf.eurocypher = s.eurocypher;
